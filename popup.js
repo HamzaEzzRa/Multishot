@@ -157,7 +157,7 @@ const displayCapture = (blobs, sizes, format, filenames, settings) => {
         return;
     }
 
-    createCaptureWindow(blobs, sizes, format, filenames, settings);
+    createCaptureWindow(blobs, sizes, format, filenames, settings).then();
 };
 
 const blobToDataURL = (blob, callback) => {
@@ -173,7 +173,7 @@ const horizontalCenterPos = (doc, text) => {
     return (doc.internal.pageSize.width - textWidth) * 0.5;
 };
 
-const createCaptureWindow = (blobs, sizes, format, filenames, settings, fileIndex = 0) => {
+const createCaptureWindow = async (blobs, sizes, format, filenames, settings, fileIndex = 0) => {
     let filename = filenames[fileIndex];
     let last = fileIndex === filenames.length - 1;
 
@@ -202,18 +202,14 @@ const createCaptureWindow = (blobs, sizes, format, filenames, settings, fileInde
     currentDevice += 1;
 
     if (!last)
-        createCaptureWindow(blobs, sizes, filenames, settings, fileIndex);
+        createCaptureWindow(blobs, sizes, filenames, settings, fileIndex).then();
     else {
         if (currentDevice < deviceList.length)
             captureDevice(currentDevice, settings);
         else {
-            chrome.windows.remove(resultWindowId, () => {
-                chrome.tabs.setZoom(originalTab.id, originalZoom);
-            });
-
             if (!settings.saveToCloud) {
                 if (!settings.savePDF) {
-                    currentZip.generateAsync({type:"blob"}).then((content) => {
+                    await currentZip.generateAsync({type:"blob"}).then((content) => {
                         const url =  URL.createObjectURL(content);
 
                         screenButton.childNodes.forEach((node) => {
@@ -241,7 +237,7 @@ const createCaptureWindow = (blobs, sizes, format, filenames, settings, fileInde
                     doc.setFontSize(12);
 
                     const dpi = 250;
-                    const conversion = 25.4 / dpi;                    
+                    const conversion = 25.4 / dpi;
 
                     let j = 0;
                     for (let i = 0; i < outputFiles.length; i++) {
@@ -249,7 +245,7 @@ const createCaptureWindow = (blobs, sizes, format, filenames, settings, fileInde
                         width = width <= maxPageWidth ? width : Math.round(outputFiles[i].size.width / maxWidth * maxPageWidth);
                         let height = outputFiles[i].size.height * conversion;
                         height = height <= maxPageHeight ? height : Math.round(outputFiles[i].size.height / maxHeight * maxPageHeight);
-                        
+
                         blobToDataURL(outputFiles[i].file, (dataURL) => {
                             doc.addImage(
                                 dataURL,
@@ -318,6 +314,12 @@ const createCaptureWindow = (blobs, sizes, format, filenames, settings, fileInde
                     screenButton.disabled = false;
                 });
             }
+
+            // close last Chrome window at the end to prevent it from closing popup
+            // the capture process should be refactored into a service worker in the future to better prevent this issue
+            chrome.windows.remove(resultWindowId, () => {
+                chrome.tabs.setZoom(originalTab.id, originalZoom);
+            });
         }
     }
 };
